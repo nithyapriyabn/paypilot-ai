@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 logger.info("Initializing Shopify storefront client")
 storefront_client: StoreFrontClient = get_storefront_client(
     provider=StoreProvider.SHOPIFY,
-    store_url=os.getenv("SHOPIFY_STOREFRONT_STORE_URL", "")
+    store_url=os.getenv("SHOPIFY_STOREFRONT_STORE_URL", ""),
+    access_token=os.getenv("SHOPIFY_STOREFRONT_API_ACCESS_TOKEN"),
 )
 logger.info("Storefront client initialized successfully")
 
@@ -54,11 +55,18 @@ def search_products(tool_context: ToolContext) -> ProductList:
     query = get_search_query(tool_context.state)
 
     logger.info(f"search_products called with query: '{query}'")
-    
+
+    if not query.strip():
+        logger.warning(
+            "No search query set in state; skipping storefront search. "
+            "The context agent must set the search query first."
+        )
+        return ProductList()
+
     try:
-        prod_list = _search_products(query, storefront_client) 
+        prod_list = _search_products(query, storefront_client)
         return prod_list
-    
+
     except Exception as e:
         logger.error(f"Error in search_products: {str(e)}", exc_info=True)
         return ProductList()

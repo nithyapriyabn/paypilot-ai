@@ -28,6 +28,7 @@ logger.info("Initializing Shopify storefront client")
 storefront_client: StoreFrontClient = get_storefront_client(
     provider=StoreProvider.SHOPIFY,
     store_url=os.getenv("SHOPIFY_STOREFRONT_STORE_URL", ""),
+    access_token=os.getenv("SHOPIFY_STOREFRONT_API_ACCESS_TOKEN"),
 )
 logger.info("Storefront client initialized successfully")
 

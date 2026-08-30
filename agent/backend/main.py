@@ -3,14 +3,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from dotenv import load_dotenv
+import asyncio
+import os
 import uuid
 from datetime import datetime
 import logging
 import sys
-import time
 
 from agent.backend.agents.orchestrator.agent import call_agent
-from agent.backend.types.types import AgentCallRequest, FunctionPayload, QueryRequest, QueryResponse
+from agent.backend.types.types import AgentCallRequest, AgentCallResponse, FunctionPayload, QueryRequest, QueryResponse
 
 
 # Configure logging to stdout
@@ -20,6 +21,16 @@ logging.basicConfig(
     handlers=[logging.StreamHandler(sys.stdout)]
 )
 logger = logging.getLogger(__name__)
+
+# Bounded retry configuration for empty agent responses.
+MAX_AGENT_ATTEMPTS = 3
+AGENT_RETRY_DELAY_SECONDS = 1.0
+
+# Default CORS origins for local development (Vite dev server).
+DEFAULT_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
 
 # Load environment variables
 logger.info("Loading environment variables")
@@ -34,16 +45,75 @@ app = FastAPI(
 )
 logger.info("FastAPI application initialized")
 
+
+def get_allowed_origins() -> list[str]:
+    """Read the allowed CORS origins from the environment.
+
+    `ALLOWED_ORIGINS` is a comma-separated list of explicit origins. An
+    explicit list is required because credentialed requests cannot be combined
+    with a wildcard origin.
+    """
+    raw = os.getenv("ALLOWED_ORIGINS", "")
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins or list(DEFAULT_ALLOWED_ORIGINS)
+
+
 # Add CORS middleware
 logger.info("Adding CORS middleware")
+allowed_origins = get_allowed_origins()
+logger.info(f"Allowed CORS origins: {allowed_origins}")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust this in production
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 logger.info("CORS middleware added successfully")
+
+
+async def call_agent_with_retry(
+    question: str,
+    session_id: str,
+    max_attempts: int = MAX_AGENT_ATTEMPTS,
+    delay_seconds: float = AGENT_RETRY_DELAY_SECONDS,
+) -> AgentCallResponse:
+    """Call the agent, retrying a bounded number of times on empty responses.
+
+    The agent occasionally returns neither an answer nor function payloads. A
+    bounded retry keeps that recoverable without spinning forever, and the
+    delay is awaited so the event loop is not blocked. The last response is
+    returned even when every attempt came back empty, so the caller keeps its
+    existing "no response generated" behaviour.
+    """
+    attempts = max(1, max_attempts)
+    agent_resp: AgentCallResponse | None = None
+
+    for attempt in range(1, attempts + 1):
+        logger.info(f"Invoking call_agent function (attempt {attempt}/{attempts})")
+        agent_resp = await call_agent(
+            req=AgentCallRequest(
+                question=question,
+                session_id=session_id,
+            ),
+        )
+
+        if agent_resp.answer or agent_resp.function_payloads:
+            logger.info("Agent returned a valid response")
+            return agent_resp
+
+        if attempt < attempts:
+            logger.warning(
+                "Agent returned no answer and no function payloads, "
+                f"retrying in {delay_seconds}s..."
+            )
+            await asyncio.sleep(delay_seconds)
+        else:
+            logger.error(
+                f"Agent returned an empty response after {attempts} attempt(s); giving up"
+            )
+
+    return agent_resp  # type: ignore[return-value]
 
 
 @app.post("/query", response_model=QueryResponse)
@@ -67,21 +137,10 @@ async def query_agent(request: QueryRequest):
         logger.info(f"Session ID: {session_id}")
 
         logger.info("Calling agent with question, context, and products data")
-        while True:
-            logger.info("Invoking call_agent function")
-            agent_resp = await call_agent(
-                req=AgentCallRequest(
-                    question=request.question,
-                    session_id=session_id,
-                ),
-            )
-
-            if not agent_resp.answer and not agent_resp.function_payloads:
-                logger.warning("Agent returned no answer and no function payloads, retrying...")
-                time.sleep(1)  # Brief pause before retrying
-            else:
-                logger.info("Agent returned a valid response")
-                break
+        agent_resp = await call_agent_with_retry(
+            question=request.question,
+            session_id=session_id,
+        )
 
         logger.info("Agent response received")
         logger.info(f"Agent answer: {agent_resp.answer if agent_resp else 'No response'}")

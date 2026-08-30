@@ -12,7 +12,7 @@ load_dotenv()
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION")
 CORPUS_DISPLAY_NAME = os.getenv("VERTEX_RAG_CORPUS", "Shopify_Products")
-STORE_URL = os.getenv("SHOPIFY_STOREFRONT_URL")
+STORE_URL = os.getenv("SHOPIFY_STOREFRONT_STORE_URL")
 
 
 def init_vertex():
@@ -71,10 +71,14 @@ def upload_to_rag(corpus, combined_text):
 def main():
     if not all([PROJECT_ID, LOCATION, STORE_URL]):
         raise RuntimeError(
-            "Missing env: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, SHOPIFY_STOREFRONT_URL"
+            "Missing env: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, SHOPIFY_STOREFRONT_STORE_URL"
         )
 
-    client = get_storefront_client(StoreProvider.SHOPIFY, store_url=STORE_URL)
+    client = get_storefront_client(
+        StoreProvider.SHOPIFY,
+        store_url=STORE_URL,
+        access_token=os.getenv("SHOPIFY_STOREFRONT_API_ACCESS_TOKEN"),
+    )
     products = client.get_products()
     combined_text = to_rag_docs(products)
 

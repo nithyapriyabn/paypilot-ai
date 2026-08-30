@@ -1,7 +1,13 @@
+const DEFAULT_API_BASE_URL = 'http://localhost:8001'
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
+).replace(/\/+$/, '')
+
 let activeSessionId: string | undefined
 
 export async function queryAgent(question: string) {
-  const res = await fetch('http://0.0.0.0:8001/query', {
+  const res = await fetch(`${API_BASE_URL}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

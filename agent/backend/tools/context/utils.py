@@ -15,8 +15,21 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 def get_search_query(state: State) -> str:
-    query = state.get(keys.SEARCH_QUERY_STATE_KEY, [])
-    logger.info(f"Retrieved query from state: {query}")
+    """Return the current search query from session state.
+
+    Always returns a ``str``. The state value is written by
+    ``set_search_query`` as a string, but the key may be missing (no
+    clarification turn has happened yet) or hold a legacy non-string value
+    from an older session, so both cases are normalised here.
+    """
+    query = state.get(keys.SEARCH_QUERY_STATE_KEY, "")
+    if not isinstance(query, str):
+        logger.warning(
+            f"Search query in state is {type(query).__name__}, expected str; "
+            "falling back to an empty query"
+        )
+        query = ""
+    logger.info(f"Retrieved query from state: '{query}'")
     return query
 
 def get_search_categories(state: State) -> list[SearchCategory]:

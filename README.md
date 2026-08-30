@@ -90,11 +90,22 @@ It maintains per-session chat state and converts tool payloads into UI widgets.
 - Node 18+
 
 **Env**
+
+Copy `.env.example` to `.env` and fill in your own values:
 ```bash
+GOOGLE_API_KEY=
 SHOPIFY_STOREFRONT_STORE_URL=
-SHOPIFY_STOREFRONT_ACCESS_TOKEN=
+SHOPIFY_STOREFRONT_API_ACCESS_TOKEN=
 SHOPIFY_ADMIN_API_STORE_URL=
 SHOPIFY_ADMIN_API_ACCESS_TOKEN=
+# Optional: comma-separated list of allowed frontend origins for CORS
+ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+The frontend reads its backend URL from `agent/frontend/.env` (see
+`agent/frontend/.env.example`):
+```bash
+VITE_API_BASE_URL=http://localhost:8001
 ```
 
 **Backend**

@@ -813,7 +813,10 @@ def test_storefront_client():
     logger.info("="*60)
     
     load_dotenv()
-    client = ShopifyStoreFrontClient(store_url=os.getenv("SHOPIFY_STOREFRONT_STORE_URL", ""),)
+    client = ShopifyStoreFrontClient(
+        store_url=os.getenv("SHOPIFY_STOREFRONT_STORE_URL", ""),
+        access_token=os.getenv("SHOPIFY_STOREFRONT_API_ACCESS_TOKEN"),
+    )
     
     # Test 1: Search for products
     logger.info("TEST 1: Product Search")
